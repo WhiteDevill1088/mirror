@@ -20,10 +20,13 @@ for relative_path in (
     "QtScrcpy",
     "uxplay-windows",
     "assets",
+    "THIRD_PARTY_NOTICES.txt",
 ):
     source = project_root / relative_path
     if source.is_dir():
         datas.append((str(source), relative_path))
+    elif source.is_file():
+        datas.append((str(source), "."))
 
 presets = project_root / "scrcpy_presets.json"
 if presets.is_file():

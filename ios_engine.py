@@ -36,8 +36,24 @@ class IOSManager:
         exe_path = UXPLAY_EXECUTABLE if os.path.exists(UXPLAY_EXECUTABLE) else "uxplay"
         cwd = UXPLAY_DIRECTORY if os.path.exists(UXPLAY_DIRECTORY) else None
         cmd = [exe_path, "-n", "Morppy AirPlay Receiver"]
+        env = os.environ.copy()
+        runtime_bin = os.path.join(UXPLAY_DIRECTORY, "bin")
+        plugin_dir = os.path.join(UXPLAY_DIRECTORY, "lib", "gstreamer-1.0")
+        if os.path.isdir(runtime_bin):
+            env["PATH"] = runtime_bin + os.pathsep + env.get("PATH", "")
+        if os.path.isdir(plugin_dir):
+            env["GST_PLUGIN_PATH"] = plugin_dir
+            env["GST_PLUGIN_PATH_1_0"] = plugin_dir
+            env["GST_PLUGIN_SYSTEM_PATH_1_0"] = plugin_dir
+            scanner = os.path.join(
+                UXPLAY_DIRECTORY, "libexec", "gstreamer-1.0", "gst-plugin-scanner.exe"
+            )
+            if os.path.isfile(scanner):
+                env["GST_PLUGIN_SCANNER"] = scanner
         try:
-            self.process = subprocess.Popen(cmd, shell=False, cwd=cwd, creationflags=c_flags)
+            self.process = subprocess.Popen(
+                cmd, shell=False, cwd=cwd, env=env, creationflags=c_flags
+            )
             self.is_popped_out = False
             self.hwnd = None
             return True

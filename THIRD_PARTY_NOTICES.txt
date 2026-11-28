@@ -1,0 +1,39 @@
+Morppy Mobile Mirror Suite bundles third-party software in its Windows release.
+
+scrcpy 4.0
+  Copyright (C) Genymobile
+  License: Apache License 2.0
+  Source and license: https://github.com/Genymobile/scrcpy/tree/v4.0
+
+QtScrcpy 4.2.1
+  Copyright (C) Barry Ran and contributors
+  License: Apache License 2.0
+  Source and license: https://github.com/barry-ran/QtScrcpy/tree/v4.2.1
+
+UxPlay 1.73.7
+  Copyright (C) UxPlay contributors
+  License: GNU General Public License, version 3
+  Exact source revision:
+  https://github.com/FDH2/UxPlay/tree/df67c212a433cf6dda3676dd40c097900d24e645
+  The matching GPL-3.0 license is included in the UxPlay runtime files bundled
+  with the application.
+
+mDNSResponder
+  Copyright (C) Apple Inc. and contributors
+  Source: https://github.com/apple-oss-distributions/mDNSResponder/tree/rel/mDNSResponder-2881
+  The source project's LICENSE file is included with its bundled DNS-SD
+  runtime library.
+
+GStreamer and UxPlay runtime dependencies
+  The UxPlay build uses runtime libraries and plugins from MSYS2 UCRT64
+  packages, including GStreamer, OpenSSL, and libplist. Their license and
+  source information is available from the MSYS2 package database:
+  https://packages.msys2.org/
+  The upstream source projects and their license files are available at:
+  https://gstreamer.freedesktop.org/
+  https://github.com/openssl/openssl
+  https://github.com/libimobiledevice/libplist
+
+The corresponding third-party project source repositories and license files
+are linked above. Please refer to each project's license for the applicable
+redistribution terms.

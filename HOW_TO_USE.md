@@ -6,10 +6,10 @@ Morppy mirrors Android devices to a Windows PC and can receive AirPlay streams f
 
 - 64-bit Windows 10 or Windows 11.
 - For Android: a USB cable for USB mirroring, or a shared local network for wireless ADB.
-- For AirPlay: the PC and Apple device on the same local network.
-- The packaged `MorppyMirror.exe`. Python and separately installed ADB, scrcpy, QtScrcpy, or UxPlay are not needed when using a correctly built self-contained release.
+- For AirPlay: a Bonjour-compatible DNS-SD service must be installed and running on the PC, and the PC and Apple device must be on the same local network. iTunes installs Bonjour; Morppy does not install the Bonjour Windows service.
+- The packaged `MorppyMirror.exe`. Python and separately installed ADB, scrcpy, QtScrcpy, or UxPlay are not needed; AirPlay additionally requires the Bonjour service described above.
 
-The app does not require administrator privileges. Windows Firewall may ask whether to allow network access for wireless ADB or AirPlay. Allow access on **Private networks** only if you intend to use those features. Do not disable Windows security protections to launch an app.
+The app does not require administrator privileges. Installing or managing Bonjour may require administrator access. Windows Firewall may ask whether to allow network access for wireless ADB or AirPlay. Allow access on **Private networks** only if you intend to use those features. Do not disable Windows security protections to launch an app.
 
 ## Start the application
 

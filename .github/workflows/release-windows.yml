@@ -1,0 +1,234 @@
+name: Build and publish Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Check out Morppy release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download and verify official Windows tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $temp = Join-Path $env:RUNNER_TEMP 'morppy-vendor'
+          New-Item -ItemType Directory -Force -Path $temp | Out-Null
+
+          $scrcpyZip = Join-Path $temp 'scrcpy-win64-v4.0.zip'
+          Invoke-WebRequest `
+            -Uri 'https://github.com/Genymobile/scrcpy/releases/download/v4.0/scrcpy-win64-v4.0.zip' `
+            -OutFile $scrcpyZip
+          if ((Get-FileHash $scrcpyZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne
+              '75dbeb5b00e6f64292f26f70900ae55ca397786bdfb0b9bbeb481a0549047457') {
+            throw 'scrcpy archive checksum mismatch'
+          }
+          $scrcpyExtract = Join-Path $temp 'scrcpy'
+          Expand-Archive -Path $scrcpyZip -DestinationPath $scrcpyExtract
+          $scrcpyExe = Get-ChildItem -Path $scrcpyExtract -Filter 'scrcpy.exe' -Recurse |
+            Select-Object -First 1
+          if ($null -eq $scrcpyExe) { throw 'scrcpy.exe was not found in the verified archive' }
+          New-Item -ItemType Directory -Force -Path 'scrcpy-win64-v4.0' | Out-Null
+          Copy-Item -Path (Join-Path $scrcpyExe.Directory.FullName '*') `
+            -Destination 'scrcpy-win64-v4.0' -Recurse -Force
+
+          $qtZip = Join-Path $temp 'QtScrcpy-win-x64-v4.2.1.zip'
+          Invoke-WebRequest `
+            -Uri 'https://github.com/barry-ran/QtScrcpy/releases/download/v4.2.1/QtScrcpy-win-x64-v4.2.1.zip' `
+            -OutFile $qtZip
+          if ((Get-FileHash $qtZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne
+              '130f5c6f5d2dde1afb58775daf65060e9be007e7825f70c26c7121414f175c82') {
+            throw 'QtScrcpy archive checksum mismatch'
+          }
+          $qtExtract = Join-Path $temp 'QtScrcpy'
+          Expand-Archive -Path $qtZip -DestinationPath $qtExtract
+          $qtExe = Get-ChildItem -Path $qtExtract -Filter 'QtScrcpy.exe' -Recurse |
+            Select-Object -First 1
+          if ($null -eq $qtExe) { throw 'QtScrcpy.exe was not found in the verified archive' }
+          New-Item -ItemType Directory -Force -Path 'QtScrcpy' | Out-Null
+          Copy-Item -Path (Join-Path $qtExe.Directory.FullName '*') `
+            -Destination 'QtScrcpy' -Recurse -Force
+
+      - name: Check out pinned UxPlay source
+        uses: actions/checkout@v4
+        with:
+          repository: FDH2/UxPlay
+          ref: df67c212a433cf6dda3676dd40c097900d24e645
+          path: vendor-src/UxPlay
+
+      - name: Check out Bonjour SDK build helper
+        uses: actions/checkout@v4
+        with:
+          repository: leapbtw/uxplay-windows
+          ref: f76fe48400916449fd601b1c0444021aaf517082
+          path: vendor-src/uxplay-windows-packaging
+
+      - name: Build Bonjour SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = Join-Path $env:GITHUB_WORKSPACE 'vendor-src\uxplay-windows-packaging'
+          & (Join-Path $project 'scripts\build-bonjour.ps1') `
+            -ProjectRoot $project -Architecture x64 -Force
+          $sdk = Join-Path $project 'Bonjour SDK'
+          "BONJOUR_SDK_HOME=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Set up MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            base-devel
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-libplist
+            mingw-w64-ucrt-x86_64-gstreamer
+            mingw-w64-ucrt-x86_64-gst-plugins-base
+            mingw-w64-ucrt-x86_64-gst-plugins-good
+            mingw-w64-ucrt-x86_64-gst-plugins-bad
+            mingw-w64-ucrt-x86_64-gst-plugins-ugly
+            mingw-w64-ucrt-x86_64-gst-libav
+            mingw-w64-ucrt-x86_64-pkg-config
+
+      - name: Build UxPlay and stage its runtime
+        shell: msys2 {0}
+        run: |
+          cd "$GITHUB_WORKSPACE/vendor-src/UxPlay"
+          cmake -B build -G "Unix Makefiles" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DNO_X11_DEPS=ON \
+            -DNO_MARCH_NATIVE=ON
+          cmake --build build --parallel
+          test -f build/uxplay.exe
+
+      - name: Stage UxPlay runtime files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msys = 'C:\msys64\ucrt64'
+          $destination = Join-Path $env:GITHUB_WORKSPACE 'uxplay-windows'
+          $runtimeBin = Join-Path $destination 'bin'
+          $pluginDestination = Join-Path $destination 'lib\gstreamer-1.0'
+          New-Item -ItemType Directory -Force -Path $runtimeBin, $pluginDestination | Out-Null
+          Copy-Item 'vendor-src\UxPlay\build\uxplay.exe' $destination
+          Copy-Item (Join-Path $msys 'bin\*.dll') $runtimeBin -Force
+          Copy-Item (Join-Path $msys 'lib\gstreamer-1.0\*.dll') `
+            $pluginDestination -Force
+          Copy-Item (Join-Path $env:BONJOUR_SDK_HOME 'Bin\x64\dnssd.dll') $runtimeBin
+          Copy-Item 'vendor-src\UxPlay\LICENSE' $destination
+          Copy-Item `
+            'vendor-src\uxplay-windows-packaging\out\x64\bonjour-source\LICENSE' `
+            (Join-Path $destination 'mDNSResponder-LICENSE.txt')
+          Set-Content -Path (Join-Path $destination 'SOURCE.txt') -Encoding utf8 `
+            -Value 'UxPlay 1.73.7 source: https://github.com/FDH2/UxPlay/tree/df67c212a433cf6dda3676dd40c097900d24e645'
+
+          $share = Join-Path $msys 'share\gstreamer-1.0'
+          if (Test-Path $share) {
+            Copy-Item $share (Join-Path $destination 'share') -Recurse -Force
+          }
+          $scanner = Join-Path $msys 'libexec\gstreamer-1.0\gst-plugin-scanner.exe'
+          if (-not (Test-Path $scanner)) {
+            $scanner = Join-Path $msys 'bin\gst-plugin-scanner.exe'
+          }
+          if (-not (Test-Path $scanner)) {
+            throw 'GStreamer plugin scanner was not found in MSYS2 runtime'
+          }
+          $scannerDestination = Join-Path $destination 'libexec\gstreamer-1.0'
+          New-Item -ItemType Directory -Force -Path $scannerDestination | Out-Null
+          Copy-Item $scanner $scannerDestination
+
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-build.txt
+
+      - name: Build the standalone executable
+        run: python build_morppy_exe.py
+
+      - name: Smoke test executable startup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $process = Start-Process -FilePath 'dist\MorppyMirror.exe' -PassThru
+          try {
+            Start-Sleep -Seconds 10
+            $process.Refresh()
+            if ($process.HasExited) {
+              throw "MorppyMirror.exe exited during startup with code $($process.ExitCode)"
+            }
+          }
+          finally {
+            if (-not $process.HasExited) {
+              Stop-Process -Id $process.Id -Force
+            }
+          }
+
+      - name: Create checksums and release notes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hash = (Get-FileHash 'dist\MorppyMirror.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path 'dist\SHA256SUMS.txt' -Encoding ascii `
+            -Value "$hash  MorppyMirror.exe"
+          @"
+          Windows x64 single-file executable for Morppy Mobile Mirror Suite.
+
+          The executable bundles Python, PyQt5, app dependencies, scrcpy 4.0, QtScrcpy 4.2.1,
+          and UxPlay 1.73.7 with its GStreamer runtime.
+
+          AirPlay device discovery also requires a Bonjour-compatible DNS-SD service
+          installed and running on Windows. The executable does not install that service.
+
+          This build is not Authenticode-signed. Windows may show an unknown-publisher or
+          SmartScreen warning. Signing identifies a publisher but cannot guarantee that
+          reputation-based warnings disappear. Do not disable Windows security protections.
+
+          See README.md and HOW_TO_USE.md in the source archive for build and usage details.
+          "@ | Set-Content -Path 'dist\RELEASE-NOTES.txt' -Encoding utf8
+
+      - name: Record MSYS2 package versions
+        shell: msys2 {0}
+        run: |
+          pacman -Q | sort > "$GITHUB_WORKSPACE/dist/MSYS2-PACKAGES.txt"
+
+      - name: Publish executable package
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ github.ref_name }}'
+          $repo = '${{ github.repository }}'
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo $repo `
+              --title "Morppy Mobile Mirror Suite $tag" `
+              --prerelease `
+              --notes-file 'dist\RELEASE-NOTES.txt'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the GitHub release' }
+          }
+          gh release upload $tag `
+            'dist\MorppyMirror.exe' `
+            'dist\SHA256SUMS.txt' `
+            'dist\MSYS2-PACKAGES.txt' `
+            'THIRD_PARTY_NOTICES.txt' `
+            --repo $repo --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Could not upload release assets' }
+          gh release edit $tag --repo $repo `
+            --title "Morppy Mobile Mirror Suite $tag" `
+            --notes-file 'dist\RELEASE-NOTES.txt'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not update release notes' }

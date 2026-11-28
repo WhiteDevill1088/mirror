@@ -1,6 +1,6 @@
 # Morppy Mobile Mirror Suite
 
-Morppy is a Windows desktop app for Android screen mirroring and AirPlay reception. The packaged release is designed as a single self-contained EXE; Android devices still need debugging authorization, and network features need local-network access.
+Morppy is a Windows desktop app for Android screen mirroring and AirPlay reception. The packaged release is a single-file EXE; Android devices still need debugging authorization, and the AirPlay receiver requires a Bonjour-compatible DNS-SD service on Windows.
 
 - New to Morppy? Start with [How to Use](HOW_TO_USE.md).
 - Building or signing a Windows release? See the instructions below.
@@ -16,7 +16,7 @@ Build on **64-bit Windows**. PyInstaller does not cross-compile Windows executab
 5. Open the project folder in File Explorer and run `build_windows.bat`.
 6. Distribute `dist\MorppyMirror.exe` and launch it on a supported Windows x64 computer.
 
-The batch file creates a local build-only virtual environment and installs the build dependencies. These are needed only on the computer that builds the app. The output is one **single-file EXE**: distribute `dist\MorppyMirror.exe` by itself. On supported 64-bit Windows 10/11, the target computer does not need Python, pip, PyQt5, the Visual C++ Redistributable, or separately installed scrcpy/ADB/QtScrcpy/UxPlay; these application runtimes and tools are bundled. First launch extracts the bundled files into a temporary directory, so allow enough free disk space and do not delete that temporary directory while the app is running. User preferences and session data are stored under `%LOCALAPPDATA%\MorppyMirror`.
+The batch file creates a local build-only virtual environment and installs the build dependencies. These are needed only on the computer that builds the app. The output is one **single-file EXE**: distribute `dist\MorppyMirror.exe` by itself. On supported 64-bit Windows 10/11, the target computer does not need Python, pip, PyQt5, the Visual C++ Redistributable, or separately installed scrcpy/ADB/QtScrcpy/UxPlay; these application runtimes and tools are bundled. AirPlay discovery still requires a Bonjour-compatible DNS-SD service to be installed and running (for example, Bonjour installed with iTunes). The Morppy EXE does not install that Windows service. First launch extracts the bundled files into a temporary directory, so allow enough free disk space and do not delete that temporary directory while the app is running. User preferences and session data are stored under `%LOCALAPPDATA%\MorppyMirror`.
 
 The code-signing certificate and Windows SDK are **build-machine** requirements only, never end-user prerequisites. Keep the signing private key protected and do not commit it to the repository. For automated builds, provision the certificate in the signing runner's current-user certificate store using the CI provider's protected secret mechanism; expose only its public thumbprint as `MORPPY_SIGN_THUMBPRINT`.
 
