@@ -359,7 +359,7 @@ class DisplaySettingsDialog(QDialog):
         title = f"Configure & Launch Mirroring ({serial})" if serial else "Display & Stream Settings"
         self.setWindowTitle(title)
         self.setMinimumSize(620, 520)
-        self.setStyleSheet(main_win.adapt_dialog_stylesheet("""
+        self.theme_stylesheet = """
             QDialog {
                 background-color: #12181b;
                 border: 2px solid #38bdf8;
@@ -407,7 +407,8 @@ class DisplaySettingsDialog(QDialog):
                 border-radius: 6px;
                 min-height: 32px;
             }
-        """))
+        """
+        self.refresh_theme()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(26, 22, 26, 22)
@@ -539,6 +540,11 @@ class DisplaySettingsDialog(QDialog):
 
         layout.addLayout(btn_box)
 
+    def refresh_theme(self):
+        self.setStyleSheet(
+            self.main_win.adapt_dialog_stylesheet(self.theme_stylesheet)
+        )
+
     def save_and_accept(self):
         self.main_win.display_settings["engine"] = self.combo_engine.currentText()
         self.main_win.display_settings["resolution"] = self.combo_resolution.currentText()
@@ -561,7 +567,7 @@ class RecordingSettingsDialog(QDialog):
         title = f"Screen Recording Settings ({serial})" if serial else "Screen Recording Settings"
         self.setWindowTitle(title)
         self.setMinimumSize(640, 500)
-        self.setStyleSheet(main_win.adapt_dialog_stylesheet("""
+        self.theme_stylesheet = """
             QDialog {
                 background-color: #12181b;
                 border: 2px solid #f97316;
@@ -609,7 +615,8 @@ class RecordingSettingsDialog(QDialog):
                 border-radius: 6px;
                 min-height: 32px;
             }
-        """))
+        """
+        self.refresh_theme()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 22, 28, 22)
@@ -742,6 +749,11 @@ class RecordingSettingsDialog(QDialog):
 
         layout.addLayout(btn_box)
 
+    def refresh_theme(self):
+        self.setStyleSheet(
+            self.main_win.adapt_dialog_stylesheet(self.theme_stylesheet)
+        )
+
     def browse_folder(self):
         folder = QFileDialog.getExistingDirectory(self, "Select Recording Save Folder")
         if folder:
@@ -806,6 +818,8 @@ class MorppyMainWindow(QMainWindow):
         # State storage
         self.active_sessions = {}
         self.known_devices = []
+        self.scanner_thread = None
+        self.telemetry_worker = None
         self.ios_manager = IOSManager()
         self.session_history = self.load_session_history()
         self.presets = self.load_presets()
@@ -1044,8 +1058,14 @@ class MorppyMainWindow(QMainWindow):
         self.update_nav_icons()
         self.update_status_badge_style()
         self.update_ios_status_style()
+        self.refresh_open_dialog_themes()
         if hasattr(self, "theme_preview_frame"):
             self.update_theme_studio_preview()
+
+    def refresh_open_dialog_themes(self):
+        for widget in QApplication.topLevelWidgets():
+            if isinstance(widget, (DisplaySettingsDialog, RecordingSettingsDialog)):
+                widget.refresh_theme()
 
     # -------------------------------------------------------------------------
     # TAB 1: DEVICES & CONNECTION
@@ -2044,6 +2064,8 @@ class MorppyMainWindow(QMainWindow):
     # TELEMETRY & ACTIONS
     # -------------------------------------------------------------------------
     def start_device_scan(self):
+        if self.scanner_thread and self.scanner_thread.isRunning():
+            return
         self.set_status_badge("Scanning Devices", "scanning")
         self.scanner_thread = DeviceScannerWorker()
         self.scanner_thread.devices_signal.connect(self.on_devices_scanned)
@@ -2058,6 +2080,8 @@ class MorppyMainWindow(QMainWindow):
         self.render_device_cards()
 
     def update_telemetry(self):
+        if self.telemetry_worker and self.telemetry_worker.isRunning():
+            return
         devices = self.known_devices or list(self.active_sessions.keys())
         if not devices:
             return
