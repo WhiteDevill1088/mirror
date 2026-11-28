@@ -121,7 +121,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $msys = 'C:\msys64\ucrt64'
+          $msys = Join-Path $env:RUNNER_TEMP 'msys64\ucrt64'
           $destination = Join-Path $env:GITHUB_WORKSPACE 'uxplay-windows'
           $runtimeBin = Join-Path $destination 'bin'
           $pluginDestination = Join-Path $destination 'lib\gstreamer-1.0'
