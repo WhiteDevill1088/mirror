@@ -13,6 +13,17 @@ def get_base_dir():
     return os.path.abspath(os.path.dirname(__file__))
 
 BASE_DIR = get_base_dir()
+ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+APP_ICON_PATH = os.path.join(ASSETS_DIR, "morppy.ico")
+APP_LOGO_PATH = os.path.join(ASSETS_DIR, "morppy-mark.png")
+NAV_ICON_PATHS = {
+    "Devices": os.path.join(ASSETS_DIR, "nav-devices.png"),
+    "Global Settings": os.path.join(ASSETS_DIR, "nav-settings.png"),
+    "Theme Studio": os.path.join(ASSETS_DIR, "nav-theme.png"),
+    "Presets & History": os.path.join(ASSETS_DIR, "nav-history.png"),
+    "iOS AirPlay": os.path.join(ASSETS_DIR, "nav-airplay.png"),
+    "Logs": os.path.join(ASSETS_DIR, "nav-logs.png"),
+}
 
 def discover_binary_directory(bin_name, subfolder_names):
     """Locates directory containing bin_name (e.g. scrcpy.exe, QtScrcpy.exe, uxplay.exe)."""

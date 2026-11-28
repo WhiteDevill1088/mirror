@@ -190,6 +190,9 @@ jobs:
           The executable bundles Python, PyQt5, app dependencies, scrcpy 4.0, QtScrcpy 4.2.1,
           and UxPlay 1.73.7 with its GStreamer runtime.
 
+          Includes updated Morppy branding and theme-aware navigation. System appearance
+          follows the Windows app-theme preference while the application is open.
+
           AirPlay device discovery also requires a Bonjour-compatible DNS-SD service
           installed and running on Windows. The executable does not install that service.
 

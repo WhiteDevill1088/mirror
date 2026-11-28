@@ -22,7 +22,11 @@ The code-signing certificate and Windows SDK are **build-machine** requirements 
 
 The EXE bundles the Python runtime, PyQt5 and its Qt plugins, `adbutils`, `psutil`, and all three vendor tool folders.
 
-Open **Theme Studio** to preview Cupertino Light, Hybrid Studio, or Midnight Glass and apply a Light, Dark, or System appearance across the app. The selected theme is saved with the app's local preferences.
+Open **Theme Studio** to preview Cupertino Light, Hybrid Studio, or Midnight Glass and apply a Light, Dark, or System appearance across the app. System appearance follows the Windows app-theme preference and updates while Morppy is open. The selected theme is saved with the app's local preferences.
+
+## Visual identity
+
+Morppy uses a custom mirror-display mark with matching Windows, taskbar, splash-screen, and tray icons. The navigation pictograms are rendered from the vector sources in `assets/` and adapt to the selected theme accent. The app keeps the same rounded, low-contrast surface language across the device dashboard, settings, and Theme Studio.
 
 ## Windows security prompts
 

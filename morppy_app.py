@@ -7,7 +7,7 @@ import subprocess
 from datetime import datetime
 
 from PyQt5.QtCore import Qt, QThread, pyqtSignal, QTimer, QSize, QEvent
-from PyQt5.QtGui import QIcon, QFont, QColor, QPalette, QCursor, QPixmap
+from PyQt5.QtGui import QIcon, QFont, QColor, QPalette, QCursor, QPixmap, QPainter
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QLineEdit, QComboBox, QCheckBox,
@@ -20,7 +20,8 @@ from PyQt5.QtWidgets import (
 from config import (
     APP_NAME, APP_DATA_DIR, SETTINGS_FILE, THEME_SETTINGS_FILE, PRESETS_FILE,
     SESSION_HISTORY_FILE, SESSION_LOG_FILE, SCRCPY_EXECUTABLE,
-    SCRCPY_DIRECTORY, QTSCRCPY_EXECUTABLE, UXPLAY_EXECUTABLE, UXPLAY_DIRECTORY
+    SCRCPY_DIRECTORY, QTSCRCPY_EXECUTABLE, UXPLAY_EXECUTABLE, UXPLAY_DIRECTORY,
+    APP_ICON_PATH, APP_LOGO_PATH, NAV_ICON_PATHS
 )
 from android_engine import AndroidManager
 from ios_engine import IOSManager
@@ -42,6 +43,18 @@ QLabel {
 QFrame#headerFrame {
     background-color: #111827;
     border-bottom: 1px solid #263244;
+}
+QLabel#brandName {
+    color: #f8fafc;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+QLabel#brandCaption {
+    color: #94a3b8;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
 }
 QFrame#cardFrame {
     background-color: #182230;
@@ -70,13 +83,15 @@ QListWidget#navRail {
 }
 QListWidget#navRail::item {
     color: #94a3b8;
-    border-radius: 8px;
-    padding: 10px 12px;
-    margin: 2px 0;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    padding: 10px 11px;
+    margin: 3px 2px;
 }
 QListWidget#navRail::item:selected {
     background-color: #172a3a;
     color: #38bdf8;
+    border-color: #172a3a;
 }
 QListWidget#navRail::item:hover:!selected {
     background-color: #182230;
@@ -103,8 +118,8 @@ QPushButton {
     background-color: #263244;
     color: #f8fafc;
     border: 1px solid #334155;
-    border-radius: 8px;
-    padding: 8px 14px;
+    border-radius: 9px;
+    padding: 8px 15px;
     min-height: 22px;
     font-weight: 600;
 }
@@ -156,12 +171,13 @@ QMenu::item:selected {
 QLineEdit, QComboBox, QSpinBox {
     background-color: #111827;
     border: 1px solid #334155;
-    border-radius: 8px;
+    border-radius: 9px;
     padding: 8px 10px;
     min-height: 22px;
     color: #f8fafc;
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 2px solid #38bdf8; }
+QLineEdit::placeholder { color: #64748b; }
 QComboBox::drop-down { border: none; width: 24px; }
 QComboBox QAbstractItemView {
     background-color: #182230;
@@ -226,6 +242,20 @@ THEME_CONCEPTS = {
 }
 
 
+def system_prefers_light_appearance():
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            key_path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+                light_mode, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+            return bool(light_mode)
+        except OSError:
+            pass
+    return QApplication.palette().color(QPalette.Window).lightness() >= 128
+
+
 # -----------------------------------------------------------------------------
 # SPLASH SCREEN BOOT ANIMATION
 # -----------------------------------------------------------------------------
@@ -249,17 +279,28 @@ class MorppySplashScreen(QSplashScreen):
             }
         """)
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(24, 24, 24, 24)
+        card_layout.setContentsMargins(24, 20, 24, 22)
+        card_layout.setSpacing(6)
 
-        title = QLabel("MORPPY SUITE", card)
-        title.setFont(QFont("Segoe UI", 20, QFont.Bold))
-        title.setStyleSheet("color: #38bdf8; border: none;")
+        logo = QLabel(card)
+        logo.setAlignment(Qt.AlignCenter)
+        logo.setPixmap(
+            QPixmap(APP_LOGO_PATH).scaled(
+                68, 68, Qt.KeepAspectRatio, Qt.SmoothTransformation
+            )
+        )
+        logo.setStyleSheet("background: transparent; border: none;")
+        card_layout.addWidget(logo)
+
+        title = QLabel("Morppy", card)
+        title.setFont(QFont("Segoe UI", 22, QFont.Bold))
+        title.setStyleSheet("color: #f8fafc; border: none;")
         title.setAlignment(Qt.AlignCenter)
         card_layout.addWidget(title)
 
-        subtitle = QLabel("Next-Gen Mobile Mirroring & Control System", card)
-        subtitle.setFont(QFont("Segoe UI", 10))
-        subtitle.setStyleSheet("color: #94a3b8; border: none;")
+        subtitle = QLabel("MOBILE MIRROR SUITE", card)
+        subtitle.setFont(QFont("Segoe UI", 9, QFont.DemiBold))
+        subtitle.setStyleSheet("color: #7dd3fc; border: none; letter-spacing: 1.4px;")
         subtitle.setAlignment(Qt.AlignCenter)
         card_layout.addWidget(subtitle)
 
@@ -771,6 +812,9 @@ class MorppyMainWindow(QMainWindow):
         self.theme_concept, self.theme_polarity = self.load_theme_settings()
         self.applied_theme_concept = self.theme_concept
         self.applied_theme_polarity = self.theme_polarity
+        self.status_state = "ready"
+        self.ios_status_running = False
+        self._system_appearance_is_light = system_prefers_light_appearance()
 
         # Persistent Display Settings state dictionary (prevents C++ Qt widget deletion bugs)
         self.display_settings = {
@@ -799,6 +843,10 @@ class MorppyMainWindow(QMainWindow):
 
         self.init_ui()
         self.init_system_tray()
+        self.system_theme_timer = QTimer(self)
+        self.system_theme_timer.setInterval(1500)
+        self.system_theme_timer.timeout.connect(self.refresh_system_appearance)
+        self.system_theme_timer.start()
         if self.theme_settings_warning:
             QTimer.singleShot(
                 0,
@@ -828,12 +876,11 @@ class MorppyMainWindow(QMainWindow):
             and hasattr(self, "applied_theme_polarity")
             and self.applied_theme_polarity == "System"
         ):
-            self.setStyleSheet(self.theme_application_stylesheet())
-            if hasattr(self, "theme_preview_frame"):
-                self.update_theme_studio_preview()
+            self.refresh_system_appearance()
 
     def init_ui(self):
         self.setStyleSheet(self.theme_application_stylesheet())
+        self.setWindowIcon(QIcon(APP_ICON_PATH))
 
         central_widget = QWidget(self)
         self.setCentralWidget(central_widget)
@@ -847,19 +894,31 @@ class MorppyMainWindow(QMainWindow):
         header_layout = QHBoxLayout(header_frame)
         header_layout.setContentsMargins(20, 12, 20, 12)
 
-        logo_lbl = QLabel("Morppy")
-        logo_lbl.setFont(QFont("Segoe UI", 16, QFont.Bold))
-        logo_lbl.setStyleSheet("color: #38bdf8;")
+        brand = QWidget()
+        brand_layout = QHBoxLayout(brand)
+        brand_layout.setContentsMargins(0, 0, 0, 0)
+        brand_layout.setSpacing(10)
+        logo_lbl = QLabel()
+        logo_lbl.setPixmap(
+            QPixmap(APP_LOGO_PATH).scaled(
+                36, 36, Qt.KeepAspectRatio, Qt.SmoothTransformation
+            )
+        )
+        logo_lbl.setStyleSheet("background: transparent;")
+        name_block = QVBoxLayout()
+        name_block.setContentsMargins(0, 0, 0, 0)
+        name_block.setSpacing(1)
+        brand_name = QLabel("Morppy")
+        brand_name.setObjectName("brandName")
+        brand_caption = QLabel("MOBILE MIRROR")
+        brand_caption.setObjectName("brandCaption")
+        name_block.addWidget(brand_name)
+        name_block.addWidget(brand_caption)
+        brand_layout.addWidget(logo_lbl)
+        brand_layout.addLayout(name_block)
 
         self.status_badge = QLabel("System Ready")
-        self.status_badge.setStyleSheet("""
-            background-color: rgba(16, 185, 129, 0.12);
-            color: #34d399;
-            font-weight: bold;
-            padding: 6px 14px;
-            border: 1px solid rgba(16, 185, 129, 0.4);
-            border-radius: 14px;
-        """)
+        self.update_status_badge_style()
 
         btn_refresh = QPushButton("Refresh Devices")
         btn_refresh.setCursor(QCursor(Qt.PointingHandCursor))
@@ -870,7 +929,7 @@ class MorppyMainWindow(QMainWindow):
         btn_reset_adb.setCursor(QCursor(Qt.PointingHandCursor))
         btn_reset_adb.clicked.connect(self.reset_adb_server)
 
-        header_layout.addWidget(logo_lbl)
+        header_layout.addWidget(brand)
         header_layout.addStretch()
         header_layout.addWidget(QLabel("Preset"))
         self.quick_preset = QComboBox()
@@ -890,13 +949,18 @@ class MorppyMainWindow(QMainWindow):
         self.nav_rail = QListWidget()
         self.nav_rail.setObjectName("navRail")
         self.nav_rail.setFixedWidth(190)
-        for label in ("Devices", "Global Settings", "Theme Studio", "Presets & History", "iOS AirPlay", "Logs"):
+        for label in (
+            "Devices", "Global Settings", "Theme Studio",
+            "Presets & History", "iOS AirPlay", "Logs"
+        ):
             item = QListWidgetItem(label)
+            item.setIcon(QIcon(NAV_ICON_PATHS[label]))
             item.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
             self.nav_rail.addItem(item)
+        self.nav_rail.setIconSize(QSize(18, 18))
 
         self.content_pages = QStackedWidget()
-        self.nav_rail.currentRowChanged.connect(self.content_pages.setCurrentIndex)
+        self.nav_rail.currentRowChanged.connect(self.on_nav_row_changed)
 
         content_layout.addWidget(self.nav_rail)
         content_layout.addWidget(self.content_pages, 1)
@@ -909,6 +973,79 @@ class MorppyMainWindow(QMainWindow):
         self.build_ios_tab()
         self.build_logs_tab()
         self.nav_rail.setCurrentRow(0)
+        self.update_nav_icons()
+
+    def on_nav_row_changed(self, row):
+        self.content_pages.setCurrentIndex(row)
+        self.update_nav_icons()
+
+    def update_nav_icons(self):
+        if not hasattr(self, "nav_rail"):
+            return
+        accent = QColor(self.active_theme_palette()[4])
+        muted = QColor(self.active_theme_palette()[3])
+        selected_row = self.nav_rail.currentRow()
+        for row, path in enumerate(NAV_ICON_PATHS.values()):
+            source = QPixmap(path)
+            tinted = QPixmap(source.size())
+            tinted.fill(Qt.transparent)
+            painter = QPainter(tinted)
+            painter.drawPixmap(0, 0, source)
+            painter.setCompositionMode(QPainter.CompositionMode_SourceIn)
+            painter.fillRect(tinted.rect(), accent if row == selected_row else muted)
+            painter.end()
+            self.nav_rail.item(row).setIcon(QIcon(tinted))
+
+    def update_status_badge_style(self):
+        if not hasattr(self, "status_badge"):
+            return
+        is_light = self.appearance_is_light()
+        if self.status_state == "scanning":
+            accent = self.active_theme_palette()[4]
+            text = QColor(accent).darker(125).name() if is_light else accent
+            background = self.active_theme_palette()[5]
+            border = accent
+        else:
+            text = "#047857" if is_light else "#34d399"
+            background = "rgba(16, 185, 129, 0.12)"
+            border = "rgba(16, 185, 129, 0.4)"
+        self.status_badge.setStyleSheet(
+            f"background-color: {background}; color: {text}; font-weight: 700; "
+            f"padding: 6px 14px; border: 1px solid {border}; border-radius: 14px;"
+        )
+
+    def set_status_badge(self, text, state):
+        self.status_state = state
+        self.status_badge.setText(text)
+        self.update_status_badge_style()
+
+    def update_ios_status_style(self):
+        if not hasattr(self, "ios_status_lbl"):
+            return
+        if self.ios_status_running:
+            color = "#15803d" if self.appearance_is_light() else "#34d399"
+        else:
+            color = "#b4233b" if self.appearance_is_light() else "#f43f5e"
+        self.ios_status_lbl.setStyleSheet(f"color: {color}; font-weight: 700;")
+
+    def appearance_is_light(self):
+        if self.applied_theme_polarity == "System":
+            return system_prefers_light_appearance()
+        return self.applied_theme_polarity == "Light"
+
+    def refresh_system_appearance(self):
+        if self.applied_theme_polarity != "System":
+            return
+        is_light = system_prefers_light_appearance()
+        if is_light == self._system_appearance_is_light:
+            return
+        self._system_appearance_is_light = is_light
+        self.setStyleSheet(self.theme_application_stylesheet())
+        self.update_nav_icons()
+        self.update_status_badge_style()
+        self.update_ios_status_style()
+        if hasattr(self, "theme_preview_frame"):
+            self.update_theme_studio_preview()
 
     # -------------------------------------------------------------------------
     # TAB 1: DEVICES & CONNECTION
@@ -1317,7 +1454,12 @@ class MorppyMainWindow(QMainWindow):
     def apply_theme_studio(self):
         self.applied_theme_concept = self.theme_concept
         self.applied_theme_polarity = self.theme_polarity
+        if self.applied_theme_polarity == "System":
+            self._system_appearance_is_light = system_prefers_light_appearance()
         self.setStyleSheet(self.theme_application_stylesheet())
+        self.update_nav_icons()
+        self.update_status_badge_style()
+        self.update_ios_status_style()
         self.update_theme_studio_preview()
         try:
             with open(THEME_SETTINGS_FILE, "w", encoding="utf-8") as settings_file:
@@ -1376,10 +1518,15 @@ class MorppyMainWindow(QMainWindow):
         concept = THEME_CONCEPTS[self.applied_theme_concept]
         palette = self.active_theme_palette()
         background, surface, foreground, muted, accent, soft_accent, border = palette
+        rail = (
+            surface
+            if self.appearance_is_light()
+            else QColor(background).darker(118).name()
+        )
         replacements = {
             "#111827": background,
             "#182230": surface,
-            "#0d1521": background,
+            "#0d1521": rail,
             "#263244": border,
             "#334155": border,
             "#475569": muted,
@@ -1401,7 +1548,7 @@ class MorppyMainWindow(QMainWindow):
     def active_theme_palette(self):
         use_light = self.applied_theme_polarity == "Light"
         if self.applied_theme_polarity == "System":
-            use_light = QApplication.palette().color(QPalette.Window).lightness() >= 128
+            use_light = system_prefers_light_appearance()
         return THEME_CONCEPTS[self.applied_theme_concept][
             "light" if use_light else "dark"
         ]
@@ -1427,7 +1574,7 @@ class MorppyMainWindow(QMainWindow):
 
     def update_theme_studio_preview(self):
         if self.theme_polarity == "System":
-            is_light = QApplication.palette().color(QPalette.Window).lightness() >= 128
+            is_light = system_prefers_light_appearance()
             mode_label = f"System · {'Light' if is_light else 'Dark'} appearance"
         else:
             is_light = self.theme_polarity == "Light"
@@ -1662,7 +1809,7 @@ class MorppyMainWindow(QMainWindow):
         ios_layout.addLayout(btn_layout)
 
         self.ios_status_lbl = QLabel("AirPlay Status: Stopped")
-        self.ios_status_lbl.setStyleSheet("color: #f43f5e; font-weight: bold;")
+        self.update_ios_status_style()
         ios_layout.addWidget(self.ios_status_lbl)
 
         layout.addWidget(group_ios)
@@ -1693,7 +1840,7 @@ class MorppyMainWindow(QMainWindow):
     # -------------------------------------------------------------------------
     def init_system_tray(self):
         self.tray_icon = QSystemTrayIcon(self)
-        self.tray_icon.setIcon(self.style().standardIcon(Qt.SP_ComputerIcon if hasattr(Qt, 'SP_ComputerIcon') else 0))
+        self.tray_icon.setIcon(QIcon(APP_ICON_PATH))
 
         tray_menu = QMenu()
         act_show = QAction("Show Morppy", self)
@@ -1897,15 +2044,7 @@ class MorppyMainWindow(QMainWindow):
     # TELEMETRY & ACTIONS
     # -------------------------------------------------------------------------
     def start_device_scan(self):
-        self.status_badge.setText("Scanning Devices")
-        self.status_badge.setStyleSheet("""
-            background-color: rgba(56, 189, 248, 0.12);
-            color: #38bdf8;
-            font-weight: bold;
-            padding: 6px 14px;
-            border: 1px solid rgba(56, 189, 248, 0.4);
-            border-radius: 14px;
-        """)
+        self.set_status_badge("Scanning Devices", "scanning")
         self.scanner_thread = DeviceScannerWorker()
         self.scanner_thread.devices_signal.connect(self.on_devices_scanned)
         self.scanner_thread.start()
@@ -1913,15 +2052,9 @@ class MorppyMainWindow(QMainWindow):
     def on_devices_scanned(self, devices):
         self.known_devices = devices
         count = len(devices)
-        self.status_badge.setText(f"{count} Device{'s' if count != 1 else ''} Connected")
-        self.status_badge.setStyleSheet("""
-            background-color: rgba(16, 185, 129, 0.12);
-            color: #34d399;
-            font-weight: bold;
-            padding: 6px 14px;
-            border: 1px solid rgba(16, 185, 129, 0.4);
-            border-radius: 14px;
-        """)
+        self.set_status_badge(
+            f"{count} Device{'s' if count != 1 else ''} Connected", "ready"
+        )
         self.render_device_cards()
 
     def update_telemetry(self):
@@ -2060,12 +2193,14 @@ class MorppyMainWindow(QMainWindow):
             self.ios_manager.stop_server()
             self.btn_ios_toggle.setText("Launch AirPlay Mirror Receiver")
             self.ios_status_lbl.setText("AirPlay Status: Stopped")
-            self.ios_status_lbl.setStyleSheet("color: #f43f5e; font-weight: bold;")
+            self.ios_status_running = False
+            self.update_ios_status_style()
         else:
             if self.ios_manager.start_server():
                 self.btn_ios_toggle.setText("Stop AirPlay Receiver")
                 self.ios_status_lbl.setText("AirPlay Status: Running ('Morppy AirPlay Receiver')")
-                self.ios_status_lbl.setStyleSheet("color: #34d399; font-weight: bold;")
+                self.ios_status_running = True
+                self.update_ios_status_style()
 
     def focus_airplay_window(self):
         if not self.ios_manager.bring_to_front():
@@ -2254,9 +2389,12 @@ class MorppyMainWindow(QMainWindow):
 # -----------------------------------------------------------------------------
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    app_icon = QIcon(APP_ICON_PATH)
+    app.setWindowIcon(app_icon)
 
     # Splash Screen Boot Animation
     splash = MorppySplashScreen()
+    splash.setWindowIcon(app_icon)
     splash.show()
 
     steps = [
